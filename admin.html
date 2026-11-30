@@ -1,0 +1,1379 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aircraft Maintenance Dashboard</title>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+
+<style>
+body{
+  font-family:Arial,sans-serif;
+  margin:0;
+  background:#f4f7fb;
+  color:#172033
+}
+.wrap{
+  max-width:1400px;
+  margin:auto;
+  padding:24px
+}
+.hero{
+  background:linear-gradient(135deg,#4b146d,#8b2f91);
+  color:white;
+  padding:24px;
+  border-radius:18px
+}
+.hero h1{margin:0 0 6px}
+
+.controls,.cards{
+  display:flex;
+  gap:12px;
+  flex-wrap:wrap;
+  margin:18px 0
+}
+
+.controls select,.controls input{
+  padding:12px;
+  border:1px solid #ccd3df;
+  border-radius:10px;
+  background:white;
+  min-width:180px
+}
+.controls input{flex:1}
+
+.card{
+  background:white;
+  padding:16px;
+  border-radius:14px;
+  box-shadow:0 3px 14px #0001;
+  min-width:150px
+}
+.card b{
+  display:block;
+  font-size:25px;
+  margin-top:5px
+}
+
+.charts{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
+  gap:18px;
+  margin:18px 0
+}
+
+.chartcard{
+  background:white;
+  padding:18px;
+  border-radius:16px;
+  box-shadow:0 3px 14px #0001;
+  text-align:center
+}
+.chartcard h2{
+  margin:0 0 4px;
+  font-size:20px
+}
+.charttotal{
+  font-weight:bold;
+  margin:4px 0 12px;
+  color:#54206e
+}
+.chartwrap{
+  position:relative;
+  height:390px;
+  max-width:520px;
+  margin:auto
+}
+
+.highlight{margin-top:24px;text-align:left;background:#faf8fc;border:1px solid #e6dded;border-radius:14px;overflow:hidden;overflow-wrap:anywhere}
+.highlight h3{margin:0;padding:14px 18px;background:#54206e;color:#fff;font-size:17px;letter-spacing:.3px}
+.highlight-content{padding:6px 18px 18px;font-size:14px;line-height:1.75}
+.highlight h4{margin:20px 0 10px;color:#54206e;font-size:15px;padding-bottom:7px;border-bottom:2px solid #e2c478}
+.highlight p{margin:9px 0;white-space:pre-wrap}
+.highlight .highlight-note{padding:12px 14px;background:#fff4d1;border-left:3px solid #c69c32;border-radius:6px;font-weight:600}
+.highlight .highlight-meta{font-size:13px;color:#596377}
+.timeline-row{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;padding:11px 0;border-bottom:1px solid #e7e1ed}
+.timeline-row:last-child{border-bottom:0}
+.timeline-date{font-weight:700;color:#54206e;font-size:12px;padding-top:2px}
+.timeline-text{white-space:pre-wrap}
+.tablebox{
+  background:white;
+  border-radius:14px;
+  overflow:auto;
+  box-shadow:0 3px 14px #0001
+}
+
+table{
+  border-collapse:collapse;
+  width:100%;
+  min-width:1050px
+}
+
+th,td{
+  padding:10px;
+  border-bottom:1px solid #edf0f5;
+  text-align:left;
+  font-size:13px
+}
+
+th{
+  background:#54206e;
+  color:white;
+  position:sticky;
+  top:0
+}
+
+.pill{
+  padding:4px 8px;
+  border-radius:999px;
+  background:#eef1f6
+}
+
+.foot{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  margin-top:14px
+}
+.foot button{
+  padding:9px 14px;
+  border:0;
+  border-radius:9px
+}
+
+.muted{
+  opacity:.8;
+  font-size:13px
+}
+
+.err{
+  background:#fff0f0;
+  color:#9d1c1c;
+  padding:14px;
+  border-radius:10px;
+  margin-top:15px
+}
+
+@media(max-width:600px){
+  .wrap{padding:12px}
+  .hero{padding:18px}
+  .charts{grid-template-columns:1fr}
+  .chartwrap{height:350px}
+}
+</style>
+</head>
+
+<body>
+
+<div class="wrap">
+
+<div class="hero">
+  <h1>Aircraft Maintenance Dashboard</h1>
+  <div>
+    Multi-Aircraft Order Status •
+    Data source: Aircraft_Maintenance_Data.xlsx
+  </div>
+  <div id="updated" class="muted"></div>
+</div>
+
+<div class="controls">
+
+<select id="aircraft"></select>
+
+<select id="status" aria-label="Status"></select>
+<label>Order Type (G)<br><select id="orderType" aria-label="Order Type column G"></select></label>
+<label>Working Group (R)<br><select id="workingGroup" aria-label="Working Group column R"></select></label>
+<label>External Ident. (U)<br><select id="externalIdent" aria-label="External Ident. column U"></select></label>
+<label>AD Note (Q)<br><select id="adNote" aria-label="AD Note column Q"></select></label>
+
+<input
+  id="search"
+  placeholder="ค้นหา Order / Activity / Revision / Description / Work Center / AD Note / Order Type / Working Group / External Ident."
+>
+
+</div>
+
+<div id="cards" class="cards"></div>
+
+<div id="charts" class="charts"></div>
+
+<div id="error"></div>
+
+<div class="tablebox">
+
+<table>
+
+<thead>
+<tr>
+<th>Item</th>
+<th>Revision</th>
+<th>Order</th>
+<th>Order Type (G)</th>
+<th>Activity</th>
+<th>Oper.WorkCenter</th>
+<th>Description</th>
+<th>Status</th>
+<th>AD Note (Q)</th>
+<th>Working Group (R)</th>
+<th>External Ident. (U)</th>
+<th>Main WorkCtr</th>
+</tr>
+</thead>
+
+<tbody id="body"></tbody>
+
+</table>
+
+</div>
+
+<div class="foot">
+<button id="prev">◀ Previous</button>
+<span id="page"></span>
+<button id="next">Next ▶</button>
+</div>
+
+</div>
+
+<script>
+
+Chart.register(ChartDataLabels);
+
+/* =========================================================
+   EXCEL FILE
+   ========================================================= */
+
+const FILE='Aircraft_Maintenance_Data.xlsx';
+
+
+/* =========================================================
+   STATUS
+   ========================================================= */
+
+const STATUS_ORDER=[
+  'REL',
+  'TECO',
+  'Wait LB-B Teco',
+  'Wait LAE Sign',
+  'Wait MECH Sign'
+];
+
+const STATUS_COLORS={
+  'REL':'#16a34a',
+  'TECO':'#dc2626',
+  'Wait LB-B Teco':'#f59e0b',
+  'Wait LAE Sign':'#2563eb',
+  'Wait MECH Sign':'#9333ea'
+};
+
+
+/* =========================================================
+   VARIABLES
+   ========================================================= */
+
+let book={};
+let highlightText={};
+let page=1;
+let per=15;
+let charts={};
+
+const $=id=>document.getElementById(id);
+
+
+/* =========================================================
+   SAFE TEXT
+   ========================================================= */
+
+function esc(v){
+
+  return String(v??'').replace(/[&<>"']/g,m=>({
+    '&':'&amp;',
+    '<':'&lt;',
+    '>':'&gt;',
+    '"':'&quot;',
+    "'":'&#39;'
+  }[m]));
+
+}
+
+
+/* =========================================================
+   NORMALIZE EXCEL ROW
+   ========================================================= */
+
+function renderHighlight(name){
+  const lines=(highlightText[name] || []).map(v=>String(v).trim()).filter(Boolean);
+  if(!lines.length) return '';
+  let inHighlight=false;
+  const content=lines.map(raw=>{
+    const line=raw.replace(/^#+\s*|\s*#+$/g,'').trim();
+    if(!line) return '';
+    if(/^#+/.test(raw)){
+      inHighlight=/WORK HIGHLIGHT/i.test(line);
+      return '<h4>'+esc(line)+'</h4>';
+    }
+    const date=line.match(/^(\d{1,2}\s*[A-Z]{3}\s*\d{2,4})\s*:\s*(.+)$/i);
+    if(date) return '<div class="timeline-row"><div class="timeline-date">'+esc(date[1])+'</div><div class="timeline-text">'+esc(date[2])+'</div></div>';
+    const cls=inHighlight ? 'highlight-note' : /^(EST\.|TOW IN|AIRCRAFT SERIAL|\()/i.test(line) ? 'highlight-meta' : '';
+    return '<p class="'+cls+'">'+esc(line)+'</p>';
+  }).join('');
+  return '<section class="highlight"><h3>HIGHLIGHT — HS-'+esc(name)+'</h3><div class="highlight-content">'+content+'</div></section>';
+}
+
+function normalizeStatus(value){
+  const status=String(value??'').trim();
+  return /^wait\s+lb-b\s+teco$/i.test(status)
+    ? 'Wait LB-B Teco'
+    : status;
+}
+
+function norm(row){
+
+  return{
+
+    item:row['Item'],
+
+    revision:row['Revision'],
+
+    order:row['Order'],
+
+    orderType:String(row.__columnG??'').trim(),
+
+    adNote:String(row.__columnQ??'').trim(),
+
+    activity:row['Activity'],
+
+    wc:row['Oper.WorkCenter'],
+
+    desc:row['Description'],
+
+    status:normalizeStatus(row['Syste']),
+
+    wg:String(row.__columnR??'').trim(),
+
+    externalIdent:String(row.__columnU??'').trim(),
+
+    main:row['Main WorkCtr']
+
+  };
+
+}
+
+
+/* =========================================================
+   CURRENT AIRCRAFT
+   ========================================================= */
+
+function current(){
+
+  return book[$('aircraft').value] || [];
+
+}
+
+
+/* =========================================================
+   STATUS LIST
+   ========================================================= */
+
+function statuses(){
+
+  let found=[
+    ...new Set(
+      current()
+      .map(r=>r.status)
+      .filter(Boolean)
+    )
+  ];
+
+  return [
+
+    ...STATUS_ORDER.filter(
+      s=>found.includes(s)
+    ),
+
+    ...found.filter(
+      s=>!STATUS_ORDER.includes(s)
+    )
+
+  ];
+
+}
+
+
+/* =========================================================
+   STATUS SELECT
+   ========================================================= */
+
+function syncStatus(){
+
+  let old=$('status').value;
+
+  let ss=[
+    ...STATUS_ORDER,
+    ...statuses().filter(
+      s=>!STATUS_ORDER.includes(s)
+    )
+  ];
+
+  $('status').innerHTML=
+
+    '<option value="">ALL STATUS</option>' +
+
+    ss.map(
+      s=>`<option value="${esc(s)}">${esc(s)}</option>`
+    ).join('');
+
+  if(ss.includes(old)){
+    $('status').value=old;
+  }
+
+}
+
+
+/* =========================================================
+   FILTER
+   ========================================================= */
+
+function syncExtraFilters(){
+  for(const [id,key,label] of [
+    ['orderType','orderType','ALL ORDER TYPES'],
+    ['adNote','adNote','ALL AD NOTES'],
+    ['workingGroup','wg','ALL WORKING GROUPS'],
+    ['externalIdent','externalIdent','ALL EXTERNAL IDENT.']
+  ]){
+    const select=$(id), old=select.value;
+    const values=[...new Set(current().map(r=>r[key]))]
+      .sort((a,b)=>a.localeCompare(b,'th',{numeric:true}));
+    select.innerHTML='<option value="">'+label+'</option>'+
+      values.map(v=>`<option value="${esc(JSON.stringify(v))}">${esc(v || '(ว่าง)')}</option>`).join('');
+    if(values.some(v=>JSON.stringify(v)===old)) select.value=old;
+  }
+}
+
+function filtered(){
+
+  let q=
+    $('search')
+    .value
+    .trim()
+    .toLowerCase();
+
+  let s=
+    $('status').value;
+
+  const type=$('orderType').value, note=$('adNote').value;
+  const group=$('workingGroup').value, external=$('externalIdent').value;
+
+  return current().filter(r=>
+
+    (!s || r.status===s)
+
+    && (!type || r.orderType===JSON.parse(type))
+    && (!note || r.adNote===JSON.parse(note))
+    && (!group || r.wg===JSON.parse(group))
+    && (!external || r.externalIdent===JSON.parse(external))
+
+    &&
+
+    (!q || [
+
+      r.order,
+      r.activity,
+      r.revision,
+      r.desc,
+      r.wc,
+      r.wg,
+      r.main,
+      r.adNote,
+      r.orderType,
+      r.externalIdent
+
+    ].some(v=>
+
+      String(v??'')
+      .toLowerCase()
+      .includes(q)
+
+    ))
+
+  );
+
+}
+
+
+/* =========================================================
+   CHARTS
+   AUTO DETECT ALL SHEETS
+   ========================================================= */
+
+function renderCharts(){
+
+  Object.values(charts)
+    .forEach(c=>c.destroy());
+
+  charts={};
+
+
+  /*
+     IMPORTANT
+
+     ไม่ล็อก TEW / TQM / TEV อีกต่อไป
+
+     ระบบจะ Detect Sheet
+     จาก Excel อัตโนมัติ
+  */
+
+  let names = Object.keys(book);
+
+
+  $('charts').innerHTML=
+
+    names.map(n=>`
+
+      <div class="chartcard">
+
+        <h2>
+          HS-${esc(n)} STATUS
+        </h2>
+
+        <div class="charttotal">
+          TOTAL ${book[n].length} ORDERS
+        </div>
+
+        <div class="chartwrap">
+          <canvas id="chart_${esc(n)}"></canvas>
+        </div>
+        ${renderHighlight(n)}
+      </div>
+
+    `).join('');
+
+
+  names.forEach(n=>{
+
+    const rows=book[n];
+
+    const found=[
+      ...new Set(
+        rows
+        .map(r=>r.status)
+        .filter(Boolean)
+      )
+    ];
+
+
+    const labels=[
+
+      ...STATUS_ORDER.filter(
+        s=>found.includes(s)
+      ),
+
+      ...found.filter(
+        s=>!STATUS_ORDER.includes(s)
+      )
+
+    ];
+
+
+    const data=
+
+      labels.map(s=>
+
+        rows.filter(
+          r=>r.status===s
+        ).length
+
+      );
+
+
+    const total=
+
+      data.reduce(
+        (a,b)=>a+b,
+        0
+      );
+
+
+    const centerText={
+
+      id:'centerText_'+n,
+
+      afterDraw(chart){
+
+        const {
+          ctx,
+          chartArea
+        }=chart;
+
+        if(!chartArea) return;
+
+
+        const x=
+          (chartArea.left+
+           chartArea.right)/2;
+
+        const y=
+          (chartArea.top+
+           chartArea.bottom)/2;
+
+
+        ctx.save();
+
+        ctx.textAlign='center';
+
+        ctx.textBaseline='middle';
+
+        ctx.fillStyle='#172033';
+
+        ctx.font='bold 28px Arial';
+
+        ctx.fillText(
+          total,
+          x,
+          y-8
+        );
+
+
+        ctx.font='12px Arial';
+
+        ctx.fillStyle='#667085';
+
+        ctx.fillText(
+          'TOTAL',
+          x,
+          y+18
+        );
+
+        ctx.restore();
+
+      }
+
+    };
+
+
+    charts[n]=new Chart(
+
+      document.getElementById(
+        'chart_'+n
+      ),
+
+      {
+
+        type:'doughnut',
+
+        data:{
+
+          labels:labels,
+
+          datasets:[{
+
+            data:data,
+
+            backgroundColor:
+
+              labels.map(
+                s=>
+                STATUS_COLORS[s]
+                || '#64748b'
+              ),
+
+            borderColor:'#ffffff',
+
+            borderWidth:3,
+
+            hoverOffset:8
+
+          }]
+
+        },
+
+
+        plugins:[
+          centerText
+        ],
+
+
+        options:{
+
+          responsive:true,
+
+          maintainAspectRatio:false,
+
+          cutout:'58%',
+
+
+          layout:{
+
+            padding:{
+              top:62,
+              right:55,
+              bottom:36,
+              left:55
+            }
+
+          },
+
+
+          plugins:{
+
+            legend:{
+
+              position:'bottom',
+
+              labels:{
+
+                padding:14,
+
+                usePointStyle:true,
+
+                generateLabels:(chart)=>{
+
+                  const ds=
+                    chart.data.datasets[0];
+
+                  const sum=
+                    ds.data.reduce(
+                      (a,b)=>a+b,
+                      0
+                    );
+
+
+                  return chart.data.labels.map(
+                    (label,i)=>{
+
+                      const value=
+                        ds.data[i];
+
+                      const pct=
+                        sum
+                        ? (value*100/sum).toFixed(2)
+                        : '0.00';
+
+
+                      return{
+
+                        text:
+                          `${label} = ${value} (${pct}%)`,
+
+                        fillStyle:
+                          ds.backgroundColor[i],
+
+                        strokeStyle:
+                          ds.backgroundColor[i],
+
+                        fontColor:'#172033',
+
+                        hidden:false,
+
+                        index:i,
+
+                        pointStyle:'circle'
+
+                      };
+
+                    }
+                  );
+
+                }
+
+              }
+
+            },
+
+
+            datalabels:{
+
+              color:'#172033',
+
+              backgroundColor:
+                'rgba(255,255,255,.96)',
+
+              borderColor:'#d0d5dd',
+
+              borderWidth:1,
+
+              borderRadius:6,
+
+              padding:{
+                top:5,
+                bottom:5,
+                left:7,
+                right:7
+              },
+
+
+              anchor:'end',
+
+              align:'end',
+
+
+              offset:(ctx)=>{
+
+                const value=
+                  ctx.dataset.data[
+                    ctx.dataIndex
+                  ];
+
+                const sum=
+                  ctx.dataset.data.reduce(
+                    (a,b)=>a+b,
+                    0
+                  );
+
+                const pct=
+                  sum
+                  ? value*100/sum
+                  : 0;
+
+
+                if(pct < 0.75)
+                  return 54;
+
+                if(pct < 1.5)
+                  return 34;
+
+                if(pct < 3)
+                  return 18;
+
+                return 7;
+
+              },
+
+
+              clamp:false,
+
+              clip:false,
+
+
+              display:(ctx)=>{
+
+                const value=
+                  ctx.dataset.data[
+                    ctx.dataIndex
+                  ];
+
+                const sum=
+                  ctx.dataset.data.reduce(
+                    (a,b)=>a+b,
+                    0
+                  );
+
+                const pct=
+                  sum
+                  ? value*100/sum
+                  : 0;
+
+                return pct >= 3;
+
+              },
+
+
+              formatter:(value,ctx)=>{
+
+                const sum=
+                  ctx.chart.data
+                  .datasets[0]
+                  .data
+                  .reduce(
+                    (a,b)=>a+b,
+                    0
+                  );
+
+                const pct=
+                  sum
+                  ? (value*100/sum)
+                    .toFixed(2)
+                  : '0.00';
+
+                return `${value} • ${pct}%`;
+
+              },
+
+
+              font:{
+                weight:'bold',
+                size:10
+              }
+
+            },
+
+
+            tooltip:{
+
+              callbacks:{
+
+                label:(ctx)=>{
+
+                  const pct=
+                    total
+                    ? (ctx.raw*100/total)
+                      .toFixed(2)
+                    : '0.00';
+
+                  return ` ${ctx.label}: ${ctx.raw} (${pct}%)`;
+
+                }
+
+              }
+
+            }
+
+          }
+
+        }
+
+      }
+
+    );
+
+  });
+
+}
+
+
+/* =========================================================
+   CARDS + TABLE
+   ========================================================= */
+
+function render(){
+
+  let all=current();
+
+  let f=filtered();
+
+
+  let ss=[
+
+    ...STATUS_ORDER,
+
+    ...statuses().filter(
+      s=>!STATUS_ORDER.includes(s)
+    )
+
+  ];
+
+
+  $('cards').innerHTML=
+
+    `<div class="card">
+       TOTAL
+       <b>${all.length}</b>
+     </div>`
+
+    +
+
+    ss.map(s=>
+
+      `<div class="card">
+
+        ${esc(s)}
+
+        <b>
+          ${
+            all.filter(
+              x=>x.status===s
+            ).length
+          }
+        </b>
+
+       </div>`
+
+    ).join('')
+
+    +
+
+    `<div class="card">
+       DISPLAY
+       <b>${f.length}</b>
+     </div>`;
+
+
+  let pages=
+    Math.max(
+      1,
+      Math.ceil(
+        f.length/per
+      )
+    );
+
+
+  if(page>pages){
+    page=pages;
+  }
+
+
+  let a=
+    (page-1)*per;
+
+
+  $('body').innerHTML=
+
+    f.slice(
+      a,
+      a+per
+    )
+
+    .map(r=>`
+
+      <tr>
+
+       <td>${esc(r.item)}</td>
+
+       <td>${esc(r.revision)}</td>
+
+       <td>
+        <b>${esc(r.order)}</b>
+       </td>
+
+       <td>${esc(r.orderType)}</td>
+
+       <td>${esc(r.activity)}</td>
+
+       <td>${esc(r.wc)}</td>
+
+       <td>${esc(r.desc)}</td>
+
+       <td>
+        <span class="pill">
+         ${esc(r.status)}
+        </span>
+       </td>
+
+       <td>${esc(r.adNote)}</td>
+
+       <td>${esc(r.wg)}</td>
+
+       <td>${esc(r.externalIdent)}</td>
+
+       <td>${esc(r.main)}</td>
+
+      </tr>
+
+    `).join('');
+
+
+  $('page').textContent=
+    `Page ${page} / ${pages}`;
+
+
+  $('prev').disabled=
+    page<=1;
+
+
+  $('next').disabled=
+    page>=pages;
+
+}
+
+
+/* =========================================================
+   LOAD EXCEL
+   ========================================================= */
+
+async function load(){
+
+  try{
+
+    /*
+       Date.now()
+       ป้องกัน Browser ใช้ Excel เก่าจาก Cache
+    */
+
+    let res=
+      await fetch(
+        FILE+'?v='+Date.now()
+      );
+
+
+    if(!res.ok){
+
+      throw new Error(
+        'ไม่พบ '+FILE
+      );
+
+    }
+
+
+    let ab=
+      await res.arrayBuffer();
+
+
+    let wb=
+      XLSX.read(
+        ab,
+        {type:'array'}
+      );
+
+
+    /*
+       AUTO DETECT SHEET
+
+       อ่าน Sheet ทุก Sheet
+       จาก Excel โดยอัตโนมัติ
+    */
+
+    book={};
+    highlightText={};
+    // TEXT sheets contain commentary, never aircraft orders.
+    wb.SheetNames.filter(n=>/^TEXT\s+/i.test(n)).forEach(n=>{
+      const aircraft=n.replace(/^TEXT\s+/i,'').trim().replace(/^HS-/i,'').toUpperCase();
+      highlightText[aircraft]=XLSX.utils.sheet_to_json(wb.Sheets[n],{
+        header:1,defval:'',blankrows:false
+      }).map(row=>{
+        const seen=new Set();
+        return row.map(v=>String(v).trim()).filter(v=>{
+          if(!v) return false;
+          const key=v.replace(/\s+/g,' ').toLocaleLowerCase();
+          if(seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        }).join(' — ');
+      }).filter(Boolean);
+    });
+    wb.SheetNames.forEach(n=>{
+      if(/^TEXT\s+/i.test(n)) return;
+
+      let rows=
+
+        XLSX.utils.sheet_to_json(
+
+          wb.Sheets[n],
+
+          {
+            range:6,
+            defval:''
+          }
+
+        );
+
+
+      // Read physical columns G and Q: Q currently shares the Priority header with P.
+      const physicalRows=XLSX.utils.sheet_to_json(wb.Sheets[n],{
+        range:6, header:1, defval:'', blankrows:false
+      }).slice(1);
+      rows.forEach((row,i)=>{
+        row.__columnG=physicalRows[i]?.[6] ?? '';
+        row.__columnQ=physicalRows[i]?.[16] ?? '';
+        row.__columnR=physicalRows[i]?.[17] ?? '';
+        row.__columnU=physicalRows[i]?.[20] ?? '';
+      });
+
+      /*
+         เก็บเฉพาะ Sheet
+         ที่มีข้อมูล Order
+         หรือ Description
+      */
+
+      let validRows=
+
+        rows.filter(
+          r=>
+          r['Order']
+          ||
+          r['Description']
+        );
+
+
+      /*
+         ถ้า Sheet มีข้อมูลจริง
+         จึงนำไปแสดง Dashboard
+      */
+
+      if(validRows.length>0){
+
+        book[n]=
+          validRows.map(norm);
+
+      }
+
+    });
+
+
+    /*
+       AIRCRAFT DROPDOWN
+       สร้างจากชื่อ Sheet อัตโนมัติ
+    */
+
+    $('aircraft').innerHTML=
+
+      Object.keys(book)
+
+      .map(n=>
+
+        `<option value="${esc(n)}">
+          HS-${esc(n)}
+         </option>`
+
+      )
+
+      .join('');
+
+
+    /*
+       ถ้าไม่มี Sheet ที่ใช้งานได้
+    */
+
+    if(
+      Object.keys(book).length===0
+    ){
+
+      throw new Error(
+        'ไม่พบ Sheet ที่มีข้อมูล Aircraft'
+      );
+
+    }
+
+
+    syncStatus();
+  syncExtraFilters();
+
+
+    $('updated').textContent=
+
+      'Loaded ' +
+
+      new Date()
+      .toLocaleString('th-TH');
+
+
+    /*
+       สร้างกราฟทุก Aircraft
+    */
+
+    renderCharts();
+
+
+    /*
+       แสดงตาราง Aircraft แรก
+    */
+
+    render();
+
+
+  }
+
+  catch(e){
+
+    $('error').innerHTML=
+
+      '<div class="err">' +
+
+      esc(e.message) +
+
+      ' — ตรวจว่าไฟล์ Aircraft_Maintenance_Data.xlsx ' +
+
+      'อยู่ใน GitHub repository เดียวกับ index.html' +
+
+      '</div>';
+
+  }
+
+}
+
+
+/* =========================================================
+   EVENTS
+   ========================================================= */
+
+$('aircraft').onchange=()=>{
+
+  page=1;
+
+  syncStatus();
+  syncExtraFilters();
+
+  render();
+
+};
+
+
+$('status').onchange=()=>{
+
+  page=1;
+
+  render();
+
+};
+
+
+for(const id of ['orderType','adNote','workingGroup','externalIdent']){
+  $(id).onchange=()=>{page=1;render();};
+}
+
+$('search').oninput=()=>{
+
+  page=1;
+
+  render();
+
+};
+
+
+$('prev').onclick=()=>{
+
+  page--;
+
+  render();
+
+};
+
+
+$('next').onclick=()=>{
+
+  page++;
+
+  render();
+
+};
+
+
+/* =========================================================
+   START
+   ========================================================= */
+
+load();
+
+</script>
+
+
+<style>
+.photo-panel{margin-top:18px;padding:14px;border:1px solid #e6dded;border-radius:14px;text-align:left;background:#faf8fc}.photo-panel h3{color:#54206e;margin:0 0 12px}.photo-panel button{background:#54206e;color:white;border:0;border-radius:8px;padding:9px;cursor:pointer}.photo-drop{border:2px dashed #c8b5d5;padding:14px;margin:10px 0;border-radius:8px;text-align:center;cursor:pointer}.photo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}.photo-grid article{background:white;padding:8px;border-radius:8px;min-width:0}.photo-grid img{width:100%;height:150px;object-fit:contain;cursor:zoom-in;background:#f2eef5}.photo-grid input{width:100%;box-sizing:border-box;margin:6px 0;padding:6px}.photo-panel small{display:block;color:#596377}.photo-panel dialog{max-width:90vw;border:0;border-radius:12px}.photo-panel dialog img{max-width:80vw;max-height:75vh;display:block}.photo-panel dialog::backdrop{background:#000b}
+</style>
+<script>
+(()=>{
+const db=new Promise((ok,fail)=>{const q=indexedDB.open('aircraft-photo-gallery-v2',1);q.onupgradeneeded=()=>q.result.createObjectStore('photos',{keyPath:'id'}).createIndex('sheet','sheet');q.onsuccess=()=>ok(q.result);q.onerror=()=>fail(q.error)});
+db.catch(()=>{});
+async function tx(mode,fn){const d=await db;return new Promise((ok,fail)=>{const t=d.transaction('photos',mode),q=fn(t.objectStore('photos'));t.oncomplete=()=>ok(q.result);t.onabort=t.onerror=()=>fail(t.error||new Error('Storage error'))})}
+function mount(card,sheet){if(card.querySelector('.photo-panel'))return;const p=document.createElement('section');p.className='photo-panel';p.innerHTML='<h3>📷 AIRCRAFT PHOTO GALLERY</h3><button type="button">＋ Attach Image</button><input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden><div class="photo-drop">ลากรูปมาวาง หรือกด Attach Image</div><small>JPG / PNG / WEBP • ไม่เกิน 10 MB ต่อรูป • เก็บในเบราว์เซอร์เครื่องนี้</small><p role="status"></p><div class="photo-grid"></div><dialog><button type="button">Close ×</button><img alt="Aircraft photo"></dialog>';card.append(p);
+const file=p.querySelector('input'),grid=p.querySelector('.photo-grid'),status=p.querySelector('[role=status]'),drop=p.querySelector('.photo-drop'),dialog=p.querySelector('dialog');let urls=[],busy=false;
+function error(e){status.textContent='ไม่สามารถบันทึกหรืออ่านรูป: '+e.message}
+async function refresh(){const rows=await tx('readonly',s=>s.index('sheet').getAll(sheet));urls.forEach(u=>URL.revokeObjectURL(u));urls=[];grid.replaceChildren();status.textContent=rows.length+' รูปภาพ';for(const row of rows){const a=document.createElement('article'),img=document.createElement('img'),desc=document.createElement('input'),del=document.createElement('button'),name=document.createElement('small');const u=URL.createObjectURL(row.blob);urls.push(u);img.src=u;img.alt=row.name;img.onclick=()=>{dialog.querySelector('img').src=u;dialog.showModal()};name.textContent=row.name;name.style.overflowWrap='anywhere';desc.placeholder='รายละเอียดรูปภาพ';desc.value=row.desc||'';desc.onchange=async()=>{try{row.desc=desc.value;await tx('readwrite',s=>s.put(row))}catch(e){error(e)}};del.textContent='ลบรูป';del.onclick=async()=>{if(!confirm('ลบรูปนี้?'))return;try{await tx('readwrite',s=>s.delete(row.id));await refresh()}catch(e){error(e)}};a.append(img,name,desc,del);grid.append(a)}}
+async function add(files){if(busy)return;busy=true;let skipped=0;try{for(const f of files){if(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>10485760){skipped++;continue}await tx('readwrite',s=>s.add({id:crypto.randomUUID(),sheet,blob:f,name:f.name,desc:''}))}await refresh();if(skipped)status.textContent+=' • ข้าม '+skipped+' ไฟล์ที่ไม่รองรับหรือใหญ่เกินกำหนด'}catch(e){error(e)}finally{busy=false;file.value=''}}
+p.querySelector('button').onclick=()=>file.click();file.onchange=()=>add(file.files);drop.onclick=()=>file.click();drop.ondragover=e=>e.preventDefault();drop.ondrop=e=>{e.preventDefault();add(e.dataTransfer.files)};dialog.querySelector('button').onclick=()=>dialog.close();refresh().catch(error)}
+const root=document.getElementById('charts');function scan(){for(const card of root.querySelectorAll('.chartcard')){const canvas=card.querySelector('canvas[id^="chart_"]');if(canvas)mount(card,canvas.id.slice(6))}}new MutationObserver(scan).observe(root,{childList:true});scan();
+})();
+</script>
+<style>.public-gallery{border-top:3px solid #c6a34d}.public-gallery details{margin-top:12px}.public-gallery summary{cursor:pointer;color:#54206e;font-weight:bold}.public-gallery button:disabled{opacity:.5}</style>
+<script>
+(()=>{
+const root=document.getElementById('charts');
+const repo='https://github.com/Huan289100/aircraft-maintenance-dashboard/upload/main';
+const db=new Promise((ok,fail)=>{const q=indexedDB.open('aircraft-photo-gallery-v2',1);q.onupgradeneeded=()=>q.result.createObjectStore('photos',{keyPath:'id'}).createIndex('sheet','sheet');q.onsuccess=()=>ok(q.result);q.onerror=()=>fail(q.error)});db.catch(()=>{});
+const read=async sheet=>{const d=await db;return new Promise((ok,fail)=>{const q=d.transaction('photos').objectStore('photos').index('sheet').getAll(sheet);q.onsuccess=()=>ok(q.result);q.onerror=()=>fail(q.error)})};
+const filename=sheet=>'photos-'+Array.from(new TextEncoder().encode(sheet),b=>b.toString(16).padStart(2,'0')).join('')+'.json';
+async function remote(sheet){const r=await fetch('./'+filename(sheet)+'?v='+Date.now(),{cache:'no-store'});if(r.status===404)return [];if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();if(j.sheet!==sheet||!Array.isArray(j.photos))throw Error('Invalid photo file');return j.photos.filter(p=>typeof p.id==='string'&&typeof p.src==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.src))}
+const dataURL=blob=>new Promise((ok,fail)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=()=>fail(f.error);f.readAsDataURL(blob)});
+function mount(card,sheet){if(card.querySelector('.public-gallery'))return;const p=document.createElement('section');p.className='photo-panel public-gallery';p.innerHTML='<h3>PUBLIC PHOTO GALLERY</h3><small>รูปที่เผยแพร่แล้ว • ทุกคนสามารถเปิดดูได้</small><p role="status">Loading…</p><div class="photo-grid"></div><details><summary>Publish Photos / จัดการเผยแพร่</summary><p>ส่งออกไฟล์ JSON ของลำนี้ แล้วอัปโหลดไว้ข้าง index-v3.html บน GitHub (main) โดยใช้ชื่อเดิมทุกครั้ง</p><button type="button" data-export>Publish Photos — Export</button> <button type="button" data-clear>Export empty gallery</button><p><a target="_blank" rel="noopener noreferrer">เปิดหน้า GitHub Upload</a></p><small>ไฟล์ส่งออกเป็นชุดรวมรูปที่เผยแพร่เดิมและรูปในเครื่อง โดยรูปในเครื่องที่มี ID เดียวกันจะใช้คำอธิบายล่าสุด การลบรูปในเครื่องไม่ลบรูปสาธารณะโดยอัตโนมัติ</small><p data-msg role="status"></p></details><dialog><button type="button">Close ×</button><img alt="Published aircraft photo"></dialog>';card.append(p);p.querySelector('a').href=repo;const status=p.querySelector('[role=status]'),grid=p.querySelector('.photo-grid'),msg=p.querySelector('[data-msg]'),dialog=p.querySelector('dialog');dialog.querySelector('button').onclick=()=>dialog.close();
+async function show(){try{const rows=await remote(sheet);grid.replaceChildren();status.textContent=rows.length+' รูปที่เผยแพร่';for(const row of rows){const a=document.createElement('article'),img=document.createElement('img'),caption=document.createElement('small');img.src=row.src;img.loading='lazy';img.alt=String(row.name||'Aircraft photo');img.onclick=()=>{dialog.querySelector('img').src=row.src;dialog.showModal()};caption.textContent=String(row.desc||row.name||'');a.append(img,caption);grid.append(a)}}catch(e){status.textContent='โหลดรูปสาธารณะไม่สำเร็จ: '+e.message}}
+async function exportPhotos(clear){if(!confirm(clear?'สร้างไฟล์ชุดว่างเพื่อล้างรูปสาธารณะทั้งหมดของ '+sheet+'? รูปในประวัติ GitHub อาจยังเข้าถึงได้':'ยืนยันว่ารูปของ '+sheet+' ได้รับอนุญาตให้เผยแพร่ต่อสาธารณะแล้ว?'))return;const buttons=p.querySelectorAll('details button');buttons.forEach(b=>b.disabled=true);try{msg.textContent='Preparing…';const map=new Map();if(!clear){for(const row of await remote(sheet))map.set(row.id,row);for(const row of await read(sheet))map.set(row.id,{id:row.id,name:row.name,desc:row.desc||'',src:await dataURL(row.blob)})}const blob=new Blob([JSON.stringify({version:1,sheet,photos:[...map.values()]})],{type:'application/json'});if(blob.size>24*1024*1024)throw Error('ไฟล์ใหญ่เกิน 24 MB กรุณาลดขนาดรูปก่อนส่งออก');const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename(sheet);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);msg.textContent='ส่งออก '+a.download+' แล้ว — กรุณาอัปโหลดและ Commit บน GitHub เพื่อเผยแพร่'}catch(e){msg.textContent='ส่งออกไม่สำเร็จ: '+e.message}finally{buttons.forEach(b=>b.disabled=false)}}
+p.querySelector('[data-export]').onclick=()=>exportPhotos(false);p.querySelector('[data-clear]').onclick=()=>exportPhotos(true);show()}
+function scan(){for(const card of root.querySelectorAll('.chartcard')){const c=card.querySelector('canvas[id^="chart_"]');if(c)mount(card,c.id.slice(6))}}new MutationObserver(scan).observe(root,{childList:true});scan();
+})();
+
+</script>
+</body>
+</html>
+
+
